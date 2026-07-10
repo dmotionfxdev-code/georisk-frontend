@@ -1,0 +1,103 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+/*
+ * Dark mode is attribute-driven, not just prefers-color-scheme: the theme
+ * switcher stamps data-theme="dark"/"light" on <html>, and that must win
+ * in both directions (Wave 0 spec §4). Falls back to the OS preference
+ * only when no explicit choice has been made yet — see the `dark` class
+ * added server-side in layouts/app.blade.php's <html> tag.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+
+    /* Surface & ink — neutral, not brand-colored (Wave 0 spec §4). */
+    --color-surface: #f5f6f4;
+    --color-surface-raised: #ffffff;
+    --color-surface-sunken: #eceee9;
+    --color-ink: #171a16;
+    --color-ink-dim: #5b6058;
+    --color-ink-faint: #8b9088;
+    --color-line: #dde1d8;
+
+    /* The one brand accent — links, active nav, primary buttons. */
+    --color-brand: #3d6b52;
+    --color-brand-soft: #e3ede6;
+    --color-brand-strong: #24462f;
+
+    /* Severity — a risk reading. Never reuses --color-brand (dataviz discipline). */
+    --color-severity-low: #4d7a5f;
+    --color-severity-watch: #a67a2e;
+    --color-severity-critical: #a8402a;
+
+    /* Status — a workflow/lifecycle state. Its own separate scale from severity. */
+    --color-status-neutral: #6b7280;
+    --color-status-amber: #a67a2e;
+    --color-status-green: #3d7a52;
+    --color-status-red: #a8402a;
+    --color-status-dim: #9aa093;
+
+    /* Permission — the one thread carried through every planning document. */
+    --color-permission: #93630f;
+    --color-permission-soft: #f5ecd9;
+}
+
+/* Dark theme token overrides — same names, different values, applied via .dark on <html>. */
+.dark {
+    --color-surface: #12140f;
+    --color-surface-raised: #1a1d17;
+    --color-surface-sunken: #0d0f0b;
+    --color-ink: #e9ebe4;
+    --color-ink-dim: #a8ad9f;
+    --color-ink-faint: #6f7568;
+    --color-line: #2b2f26;
+
+    --color-brand: #7fbd97;
+    --color-brand-soft: #1c2b21;
+    --color-brand-strong: #a6d8b7;
+
+    --color-severity-low: #7fab8f;
+    --color-severity-watch: #d9a94e;
+    --color-severity-critical: #e08069;
+
+    --color-status-neutral: #9099a3;
+    --color-status-amber: #d9a94e;
+    --color-status-green: #7fbd97;
+    --color-status-red: #e08069;
+    --color-status-dim: #565b50;
+
+    --color-permission: #dba646;
+    --color-permission-soft: #2c2413;
+}
+
+/* Wave 1 shared library ------------------------------------------------- */
+
+.skeleton-bar {
+    display: inline-block;
+    border-radius: 4px;
+    background: var(--color-line);
+    animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-bar {
+        animation: none;
+        opacity: 0.8;
+    }
+}
+
+[x-cloak] {
+    display: none !important;
+}
