@@ -1,5 +1,5 @@
 <div
-    x-data="mapCanvas(@js($initialGeojson), @js($mode), @js($this->getId()), @js($points), @js($compareGeojson), @js($riskGeojson))"
+    x-data="mapCanvas(@js($initialGeojson), @js($mode), @js($this->getId()), @js($points), @js($compareGeojson), @js($riskGeojson), @js($riskCrs))"
     x-init="mount()"
     x-on:map-canvas-geometry-drawn.window="if ($event.detail.componentId === componentId) { $wire.call('handleGeometryDrawn', $event.detail.geojson) }"
     x-ref="wrapperEl"
@@ -37,8 +37,29 @@
         <span x-show="statusText" x-text="statusText" class="ml-auto"></span>
     </div>
 
-    {{-- Wave 8 (risk mode) — Layer Control (spec §5): three independently toggleable layers. --}}
+    {{-- Wave 12 — View switch (spec §4): Vector Risk Layer -> Raster Layer -> Heatmap. "Raster" never renders anything on the map itself — this platform generates no real GeoTIFF/pixel-grid product (see the Risk Map tab's own Raster Products panel for the honest, backend-sourced reason). --}}
     <template x-if="mode === 'risk'">
+        <div class="flex flex-wrap items-center gap-4 border-b border-line bg-surface-sunken px-3 py-2 text-xs text-ink-dim">
+            <span class="font-mono text-[10px] uppercase tracking-wide text-ink-faint">View</span>
+            <div class="flex gap-1">
+                <button type="button" x-on:click="setViewMode('vector')" class="rounded border px-2 py-1" :class="rasterViewMode === 'vector' ? 'border-brand bg-brand-soft text-brand-strong' : 'border-line'">Vector Risk Layer</button>
+                <button type="button" x-on:click="setViewMode('raster')" class="rounded border px-2 py-1" :class="rasterViewMode === 'raster' ? 'border-brand bg-brand-soft text-brand-strong' : 'border-line'">Raster Layer</button>
+                <button type="button" x-on:click="setViewMode('heatmap')" x-bind:disabled="!heatLayer" class="rounded border px-2 py-1 disabled:opacity-40" :class="rasterViewMode === 'heatmap' ? 'border-brand bg-brand-soft text-brand-strong' : 'border-line'">Heatmap</button>
+            </div>
+
+            <template x-if="rasterViewMode !== 'raster'">
+                <div class="flex items-center gap-2">
+                    <span class="font-mono text-[10px] uppercase tracking-wide text-ink-faint">Opacity</span>
+                    <input type="range" min="0.1" max="1" step="0.05" x-model.number="overlayOpacity" x-on:input="applyOverlayOpacity(overlayOpacity)" class="w-24" />
+                    <button type="button" x-on:click="bringActiveLayerToFront()" title="Bring active layer to front" class="rounded border border-line px-1.5 py-0.5">⬆</button>
+                    <button type="button" x-on:click="sendActiveLayerToBack()" title="Send active layer to back" class="rounded border border-line px-1.5 py-0.5">⬇</button>
+                </div>
+            </template>
+        </div>
+    </template>
+
+    {{-- Wave 8 (risk mode) — Layer Control (spec §5): three independently toggleable layers, only meaningful in Vector view. --}}
+    <template x-if="mode === 'risk' && rasterViewMode === 'vector'">
         <div class="flex flex-wrap items-center gap-4 border-b border-line bg-surface-sunken px-3 py-2 text-xs text-ink-dim">
             <span class="font-mono text-[10px] uppercase tracking-wide text-ink-faint">Layers</span>
             <label class="flex items-center gap-1.5">
@@ -56,6 +77,13 @@
         </div>
     </template>
 
+    {{-- Wave 12 — an unsupported CRS is a real, honest stop, never a silent mis-render. --}}
+    <template x-if="mode === 'risk' && !crsSupported()">
+        <div class="border-b border-status-red bg-status-red/10 px-3 py-2 text-xs text-status-red">
+            Unsupported CRS for web map rendering: <span x-text="riskCrs"></span>. This app renders GeoJSON as WGS84 (EPSG:4326) with no reprojection step — the vector/dataset/heatmap layers are not shown to avoid silently misplacing real geometry.
+        </div>
+    </template>
+
     <div class="relative">
         <div
             wire:ignore
@@ -64,8 +92,15 @@
             class="w-full"
         ></div>
 
+        {{-- Wave 12 — Raster view honestly renders nothing on the map itself; this overlay says so in place, rather than leaving a silently-blank map. --}}
+        <template x-if="mode === 'risk' && rasterViewMode === 'raster'">
+            <div class="absolute inset-0 z-[900] flex items-center justify-center bg-surface/90 text-center text-sm text-ink-dim">
+                <p class="max-w-md px-6">No raster/pixel-grid layer exists for this assessment — see the Raster Products panel below for the real, backend-sourced reason.</p>
+            </div>
+        </template>
+
         {{-- Wave 8 spec §6 — dynamic legend, built only from risk_level values actually present in the loaded Risk Layer (never a fixed five-level scheme the backend doesn't produce). --}}
-        <template x-if="mode === 'risk' && legendItems.length > 0">
+        <template x-if="mode === 'risk' && rasterViewMode === 'vector' && legendItems.length > 0">
             <div class="absolute bottom-3 right-3 z-[1000] rounded-md border border-line bg-surface-raised/95 px-3 py-2 text-xs shadow-md backdrop-blur">
                 <p class="mb-1 font-mono text-[10px] uppercase tracking-wide text-ink-faint">Risk level</p>
                 <template x-for="item in legendItems" :key="item.label">
@@ -74,6 +109,18 @@
                         <span x-text="item.label" class="text-ink"></span>
                     </div>
                 </template>
+            </div>
+        </template>
+
+        {{-- Wave 12 — heatmap legend: a real gradient bar spanning the ACTUAL min/max risk_index across this layer's features (never a fixed scale). --}}
+        <template x-if="mode === 'risk' && rasterViewMode === 'heatmap' && heatLayer">
+            <div class="absolute bottom-3 right-3 z-[1000] rounded-md border border-line bg-surface-raised/95 px-3 py-2 text-xs shadow-md backdrop-blur">
+                <p class="mb-1 font-mono text-[10px] uppercase tracking-wide text-ink-faint">Heatmap — risk index (client-rendered)</p>
+                <div class="h-2 w-40 rounded" style="background: linear-gradient(to right, blue, cyan, lime, yellow, red)"></div>
+                <div class="mt-1 flex justify-between text-ink">
+                    <span x-text="heatLegend.min.toFixed(4)"></span>
+                    <span x-text="heatLegend.max.toFixed(4)"></span>
+                </div>
             </div>
         </template>
     </div>

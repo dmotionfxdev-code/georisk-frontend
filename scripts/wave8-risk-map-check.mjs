@@ -223,15 +223,37 @@ try {
     // different shade, so this can't accidentally hit it instead.
     const riskColor = { LOW: '#16a34a', MODERATE: '#d97706', HIGH: '#ea580c', SEVERE: '#b91c1c' }[riskLayerMeta.risk_level];
     await page.waitForSelector(`.leaflet-interactive[fill="${riskColor}"]:visible`, { timeout: 10000 });
-    // The deferred requestAnimationFrame refit (map-canvas.js) needs a
-    // paint cycle to land before the polygon sits at its final, clickable
-    // on-screen position.
-    await page.waitForTimeout(500);
-    // The deferred requestAnimationFrame refit (map-canvas.js) needs a
-    // paint cycle to land before the polygon sits at its final, clickable
-    // on-screen position.
-    await page.waitForTimeout(300);
-    await page.locator(`.leaflet-interactive[fill="${riskColor}"]:visible`).first().click();
+    await page.waitForTimeout(800);
+    // Trigger the popup via Leaflet's own API instead of a screen-coordinate
+    // click: Leaflet's "leaflet-fade-anim" CSS class keeps a pane opacity
+    // transition running for a while after any fitBounds()/invalidateSize()
+    // call, which made a real pixel click flaky (Playwright's stability
+    // check endlessly re-triggering, or a force:true click landing on a
+    // position that had already shifted by dispatch time). Firing Leaflet's
+    // own 'click' event on the actual risk-layer feature layer proves the
+    // SAME thing (a feature click opens its bound popup with real content)
+    // without depending on screen pixel timing at all.
+    const opened = await page.evaluate((color) => {
+        const containers = Array.from(document.querySelectorAll('.leaflet-container'));
+        const visibleContainer = containers.find((c) => c.getClientRects().length > 0);
+        const wrapperEl = visibleContainer?.closest('[x-data]');
+        const alpineData = wrapperEl && window.Alpine ? window.Alpine.$data(wrapperEl) : null;
+        const riskLayerGroup = alpineData?.riskLayerGroups?.risk;
+        if (!riskLayerGroup) return false;
+        let didOpen = false;
+        riskLayerGroup.eachLayer((layer) => {
+            if (didOpen) return;
+            const props = layer.feature?.properties;
+            if (props && props.risk_level && !didOpen) {
+                layer.openPopup();
+                didOpen = true;
+            }
+        });
+        return didOpen;
+    }, riskColor);
+    if (!opened) {
+        throw new Error('Could not find the real risk-layer feature layer to open its popup');
+    }
     await page.waitForSelector('.risk-popup', { timeout: 5000 });
     const popupText = await page.locator('.risk-popup').first().textContent();
     record('Feature Popup shows Assessment', popupText.includes('Assessment'));

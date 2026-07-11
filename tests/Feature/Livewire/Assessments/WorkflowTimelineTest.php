@@ -34,6 +34,17 @@ function fakeTemplateResponse(array $overrides = []): array
 
 beforeEach(function () {
     actingAsGeoRisk(RoleName::Analyst, ['assessment:view', 'assessment:manage']);
+
+    // Wave 10 — WorkflowTimeline's load() now also fetches the real
+    // cross-context milestones (spec §2). Faked here, once, so every
+    // pre-existing test in this file keeps running fast and deterministic
+    // rather than falling through to Http::fake()'s real-network path.
+    Http::fake([
+        '*/assessments/assessment-1/predictions' => Http::response(['data' => []], 200),
+        '*/assessments/assessment-1/validations*' => Http::response(['data' => [], 'next_cursor' => null, 'has_more' => false], 200),
+        '*/assessments/assessment-1/risk-layer' => Http::response(['detail' => 'Not found'], 404),
+        '*/assessments/assessment-1/reports/latest' => Http::response(['detail' => 'Not found'], 404),
+    ]);
 });
 
 it('shows a loading skeleton before wire:init fires', function () {
@@ -167,6 +178,59 @@ it('renders the real stage DAG once the workflow is running', function () {
         ->assertSee('Exposure')
         ->assertSee('Failed')
         ->assertSee('Timed out calling the indicator provider');
+});
+
+it('shows the Assessment Created milestone as available and every downstream one as honestly not-yet-available', function () {
+    // A dedicated assessment id, deliberately not "assessment-1" — Http::fake()
+    // resolves overlapping URL patterns in registration order, and this
+    // file's beforeEach already registers assessment-1's risk-layer/report
+    // endpoints; reusing that id here would silently keep the beforeEach's
+    // stub instead of whatever this test wants to assert on.
+    Http::fake([
+        '*/assessments/assessment-2/workflow' => Http::response(fakeWorkflowResponse(['assessment_id' => 'assessment-2']), 200),
+        '*/assessments/assessment-2/predictions' => Http::response(['data' => []], 200),
+        '*/assessments/assessment-2/validations*' => Http::response(['data' => [], 'next_cursor' => null, 'has_more' => false], 200),
+        '*/assessments/assessment-2/risk-layer' => Http::response(['detail' => 'Not found'], 404),
+        '*/assessments/assessment-2/reports/latest' => Http::response(['detail' => 'Not found'], 404),
+    ]);
+
+    Livewire::test(WorkflowTimeline::class, [
+        'assessmentId' => 'assessment-2',
+        'hazardType' => HazardType::Flood,
+        'assessmentStatus' => AssessmentStatus::Ready,
+        'assessmentCreatedAt' => \Carbon\CarbonImmutable::now()->subDay(),
+        'assessmentCreatedBy' => 'analyst-1',
+    ])
+        ->call('load')
+        ->assertSee('Assessment Created')
+        ->assertSee('analyst-1')
+        ->assertSeeInOrder(['Report Generated', 'Not yet available']);
+});
+
+it('marks Risk Layer Generated available with a real timestamp once one exists', function () {
+    Http::fake([
+        '*/assessments/assessment-2/workflow' => Http::response(fakeWorkflowResponse(['assessment_id' => 'assessment-2']), 200),
+        '*/assessments/assessment-2/predictions' => Http::response(['data' => []], 200),
+        '*/assessments/assessment-2/validations*' => Http::response(['data' => [], 'next_cursor' => null, 'has_more' => false], 200),
+        '*/assessments/assessment-2/reports/latest' => Http::response(['detail' => 'Not found'], 404),
+        '*/assessments/assessment-2/risk-layer' => Http::response([
+            'id' => 'risk-layer-1', 'assessment_id' => 'assessment-2', 'hazard_type' => 'FLOOD', 'stage_type' => 'RISK',
+            'stage_result_id' => 'sr-1', 'dataset_id' => 'dataset-1', 'version' => 1, 'geometry_type' => 'Polygon',
+            'feature_count' => 2, 'bounding_box' => [0, 0, 1, 1], 'crs' => 'EPSG:4326', 'risk_index' => 0.11,
+            'risk_level' => 'LOW', 'classification' => 'Low Risk', 'formula_version' => 'fri-v2',
+            'generated_at' => now()->toISOString(),
+            'raster_metadata' => ['available' => false, 'reason' => 'vector only', 'suggested_bounding_box' => [0, 0, 1, 1], 'suggested_crs' => 'EPSG:4326'],
+        ], 200),
+    ]);
+
+    $milestones = Livewire::test(WorkflowTimeline::class, [
+        'assessmentId' => 'assessment-2',
+        'hazardType' => HazardType::Flood,
+        'assessmentStatus' => AssessmentStatus::Ready,
+    ])->call('load')->instance()->milestones();
+
+    $riskMilestone = collect($milestones)->firstWhere('label', 'Risk Layer Generated');
+    expect($riskMilestone['available'])->toBeTrue();
 });
 
 it('hides the Start Workflow control from a role that lacks assessment:manage', function () {

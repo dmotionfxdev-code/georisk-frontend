@@ -209,6 +209,32 @@ it('refreshes when the workflow advances so a freshly-computed stage shows up wi
         ->assertSet('stageResults', fn ($results) => count($results) === 1);
 });
 
+it('dispatches a real toast (spec §6) only for a stage that just newly transitioned to COMPLETE', function () {
+    Http::fake([
+        '*/assessments/assessment-1/stage-results' => Http::sequence()
+            ->push(['data' => []], 200)
+            ->push(['data' => [fakeStageResult(['stage_type' => 'HAZARD'])]], 200),
+        '*/assessments/assessment-1/workflow' => Http::response(fakeHazardWorkflowResponse(), 200),
+    ]);
+
+    Livewire::test(HazardAnalysisTab::class, ['assessmentId' => 'assessment-1', 'hazardType' => HazardType::Flood])
+        ->call('load')
+        ->dispatch('assessment-status-changed', status: 'RUNNING')
+        ->assertDispatched('toast', message: 'Hazard analysis stage completed.', severity: 'success');
+});
+
+it('does not dispatch a toast when refreshing produces no newly-completed stage', function () {
+    Http::fake([
+        '*/assessments/assessment-1/stage-results' => Http::response(['data' => [fakeStageResult(['stage_type' => 'HAZARD'])]], 200),
+        '*/assessments/assessment-1/workflow' => Http::response(fakeHazardWorkflowResponse(), 200),
+    ]);
+
+    Livewire::test(HazardAnalysisTab::class, ['assessmentId' => 'assessment-1', 'hazardType' => HazardType::Flood])
+        ->call('load')
+        ->dispatch('assessment-status-changed', status: 'RUNNING')
+        ->assertNotDispatched('toast');
+});
+
 it('keeps the highest version as the latest when a stage has been recomputed', function () {
     Http::fake([
         '*/assessments/assessment-1/stage-results' => Http::response(['data' => [

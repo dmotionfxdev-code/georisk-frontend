@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use App\Contracts\HasStatusTone;
+
 /**
  * Copied verbatim from georisk-platform's data_acquisition.value_objects.AcquisitionJobStatus.
  * SCHEDULED (persisted, not yet executed) -> RUNNING (persisted before the
@@ -10,8 +12,14 @@ namespace App\Enums;
  * RUNNING is rarely observable via a separate GET — it's real evidence in
  * a job's provenance timeline even when the job's current status has
  * already moved past it by the time anyone re-fetches.
+ *
+ * Wave 11: implements the shared HasStatusTone contract (Wave 9) so
+ * <x-status-chip> can render an AcquisitionJobStatus directly — this
+ * enum already had matching label()/tone() methods since Wave 5, it just
+ * never formally declared the interface until a second consumer (Remote
+ * Sensing's own History/Dashboard tabs) needed it.
  */
-enum AcquisitionJobStatus: string
+enum AcquisitionJobStatus: string implements HasStatusTone
 {
     case Scheduled = 'SCHEDULED';
     case Running = 'RUNNING';

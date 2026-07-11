@@ -2,13 +2,15 @@
 
 namespace App\Enums;
 
+use App\Contracts\HasStatusTone;
+
 /**
  * Copied verbatim from georisk-platform's assessment.value_objects.AssessmentStatus
  * — the seven-state simplified lifecycle: DRAFT -> READY -> RUNNING ->
  * VALIDATED -> REPORTED -> ARCHIVED, with CANCELLED reachable from any
  * non-terminal state.
  */
-enum AssessmentStatus: string
+enum AssessmentStatus: string implements HasStatusTone
 {
     case Draft = 'DRAFT';
     case Ready = 'READY';

@@ -5,6 +5,7 @@ namespace App\Livewire\Assessments;
 use App\DTOs\AssessmentWorkflowDto;
 use App\DTOs\StageResultDto;
 use App\Enums\HazardType;
+use App\Enums\StageResultStatus;
 use App\Enums\StageType;
 use App\Repositories\AnalysisRepository;
 use App\Repositories\AssessmentRepository;
@@ -76,13 +77,40 @@ class HazardAnalysisTab extends Component
         $this->loaded = true;
     }
 
-    /** Re-fetch when the Workflow tab starts a workflow or advances a stage, so a freshly-computed result shows up here without a manual reload. */
+    /**
+     * Re-fetch when the Workflow tab starts a workflow or advances a
+     * stage, so a freshly-computed result shows up here without a manual
+     * reload. Wave 10 (spec §6, "toast for analysis completion") — this
+     * is the one place a stage's COMPLETE transition can be observed at
+     * all (stages complete via the backend's own automatic cascade
+     * inside start-workflow, not a distinct frontend button click), so a
+     * toast fires here for any stage that is COMPLETE now but wasn't
+     * before this exact refresh — a real, observed state transition,
+     * never a fabricated/simulated event.
+     */
     #[On('assessment-status-changed')]
     public function refresh(AnalysisRepository $analysis, AssessmentRepository $assessments): void
     {
-        if ($this->loaded) {
-            $this->load($analysis, $assessments);
+        if (! $this->loaded) {
+            return;
         }
+
+        $previouslyComplete = $this->completeStageTypes();
+        $this->load($analysis, $assessments);
+        $newlyComplete = array_diff($this->completeStageTypes(), $previouslyComplete);
+
+        foreach ($newlyComplete as $stageType) {
+            $this->dispatch('toast', message: ucfirst(strtolower($stageType)).' analysis stage completed.', severity: 'success');
+        }
+    }
+
+    /** @return list<string> stage_type values currently COMPLETE, for detecting a real newly-completed transition. */
+    private function completeStageTypes(): array
+    {
+        return array_values(array_unique(array_map(
+            fn (StageResultDto $r) => $r->stageType->value,
+            array_filter($this->stageResults, fn (StageResultDto $r) => $r->status === StageResultStatus::Complete),
+        )));
     }
 
     /** @return list<StageType> */

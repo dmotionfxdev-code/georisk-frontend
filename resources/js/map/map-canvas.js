@@ -1,6 +1,15 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
+// Wave 12 (heatmap mode) — Leaflet.heat (github.com/Leaflet/Leaflet.heat,
+// by Leaflet's own author) is a plain global-style script: it reaches for
+// a bare `L` at import time rather than importing it as an ES module, so
+// it needs `window.L` set before its own import runs under a bundler —
+// the standard, documented workaround for this exact plugin with
+// Vite/webpack. Attaches `L.heatLayer(...)` as a side effect below.
+window.L = L;
+import 'leaflet.heat';
+
 // Fix Leaflet's default marker icon URLs, which assume a bundler-unaware
 // static asset layout — Vite fingerprints them, so we point at the CDN
 // icons instead rather than fighting Vite's asset pipeline for three PNGs.
@@ -55,7 +64,7 @@ const RISK_POPUP_KNOWN_FIELDS = [
  * this file lives behind. See map-canvas.blade.php for the PHP/Alpine
  * side of the bridge.
  */
-window.mapCanvas = function (initialGeojson, mode, componentId, points, compareGeojson, riskGeojson) {
+window.mapCanvas = function (initialGeojson, mode, componentId, points, compareGeojson, riskGeojson, riskCrs) {
     return {
         componentId,
         mode,
@@ -75,6 +84,26 @@ window.mapCanvas = function (initialGeojson, mode, componentId, points, compareG
         legendItems: [], // [{ label, color }], derived only from risk_level values actually present
         isFullscreen: false,
         _riskLevelFallbackColors: new Map(),
+
+        // Wave 12 (raster/heatmap view modes) — 'vector' (Wave 8's existing
+        // AOI/Dataset/Risk layers), 'raster' (never has anything to render:
+        // this platform generates no real GeoTIFF/pixel-grid product, so
+        // this mode only ever shows the Risk Map tab's own honest
+        // disclosure panel), 'heatmap' (a genuine client-side heat-density
+        // rendering of the SAME real per-feature risk_index values Wave
+        // 8's Risk Layer already carries — computed here in the browser,
+        // never a server-generated raster, and labeled as such wherever
+        // it's shown).
+        rasterViewMode: 'vector',
+        riskCrs: riskCrs || null,
+        heatLayer: null,
+        heatLegend: { min: 0, max: 0 },
+        overlayOpacity: 1,
+
+        /** Leaflet renders GeoJSON as WGS84 lng/lat with no reprojection anywhere in this app — an honest, real check, not a fabricated error. */
+        crsSupported() {
+            return !this.riskCrs || this.riskCrs === 'EPSG:4326';
+        },
 
         // Spike acceptance test hook (Wave 0 spec §7): incremented exactly
         // once, in mount(). If a sibling Livewire re-render ever tore this
@@ -345,7 +374,15 @@ window.mapCanvas = function (initialGeojson, mode, componentId, points, compareG
                 });
             }
 
-            const featureCount = riskGeojson?.features?.length ?? 0;
+            // Wave 12 — an unsupported CRS is a real, honest stop: Leaflet
+            // has no reprojection step anywhere in this app, so rendering
+            // the risk/dataset/heatmap layers here would silently place
+            // real geometry in the wrong location. The AOI boundary above
+            // is unaffected (Geospatial's own AOI is always WGS84).
+            const featureCount = this.crsSupported() ? (riskGeojson?.features?.length ?? 0) : 0;
+            if (!this.crsSupported()) {
+                this.statusText = `Unsupported CRS for rendering: ${this.riskCrs}`;
+            }
             if (featureCount > 0) {
                 this.riskLayerGroups.dataset = L.geoJSON(riskGeojson, {
                     style: { color: '#6b7280', weight: 1, fillOpacity: 0.06, dashArray: '3 3' },
@@ -380,17 +417,11 @@ window.mapCanvas = function (initialGeojson, mode, componentId, points, compareG
                     label: label ?? 'Unknown',
                     color,
                 }));
+
+                this.buildHeatLayer(riskGeojson);
             }
 
-            if (this.riskLayerVisible.aoi && this.riskLayerGroups.aoi) {
-                this.riskLayerGroups.aoi.addTo(this.map);
-            }
-            if (this.riskLayerVisible.dataset && this.riskLayerGroups.dataset) {
-                this.riskLayerGroups.dataset.addTo(this.map);
-            }
-            if (this.riskLayerVisible.risk && this.riskLayerGroups.risk) {
-                this.riskLayerGroups.risk.addTo(this.map);
-            }
+            this.applyViewMode();
 
             const boundable = Object.values(this.riskLayerGroups).filter(Boolean);
             if (boundable.length > 0) {
@@ -414,6 +445,122 @@ window.mapCanvas = function (initialGeojson, mode, componentId, points, compareG
                 layer.addTo(this.map);
             } else {
                 this.map.removeLayer(layer);
+            }
+        },
+
+        // Wave 12 — Heatmap: a genuine client-side heat-density rendering
+        // built from the SAME real riskGeojson Wave 8 already fetches.
+        // Each point is a feature's real geometric centroid (Leaflet's own
+        // getBounds().getCenter(), not an invented coordinate); each
+        // weight is that feature's real risk_index property. Never a
+        // server-generated raster — labeled as client-rendered wherever
+        // shown (map-canvas.blade.php).
+        buildHeatLayer(riskGeojson) {
+            const points = [];
+            let min = Infinity;
+            let max = -Infinity;
+
+            riskGeojson.features.forEach((feature) => {
+                const riskIndex = feature.properties?.risk_index;
+                if (typeof riskIndex !== 'number') {
+                    return;
+                }
+                const centroid = L.geoJSON(feature).getBounds().getCenter();
+                points.push([centroid.lat, centroid.lng, riskIndex]);
+                min = Math.min(min, riskIndex);
+                max = Math.max(max, riskIndex);
+            });
+
+            if (points.length === 0) {
+                return;
+            }
+
+            this.heatLegend = { min, max };
+            this.heatLayer = L.heatLayer(points, {
+                radius: 30,
+                blur: 20,
+                max: max > 0 ? max : 1,
+                minOpacity: 0.2,
+            });
+        },
+
+        // Wave 12 — switches which overlay(s) are actually on the map for
+        // the current rasterViewMode, without ever touching riskLayerGroups
+        // 'aoi' visibility (the AOI boundary stays available as context in
+        // every mode the user already had it visible in).
+        setViewMode(newMode) {
+            this.rasterViewMode = newMode;
+            this.applyViewMode();
+        },
+
+        applyViewMode() {
+            ['dataset', 'risk'].forEach((key) => {
+                const layer = this.riskLayerGroups[key];
+                if (layer && this.map.hasLayer(layer)) {
+                    this.map.removeLayer(layer);
+                }
+            });
+            if (this.heatLayer && this.map.hasLayer(this.heatLayer)) {
+                this.map.removeLayer(this.heatLayer);
+            }
+
+            if (this.rasterViewMode === 'vector') {
+                if (this.riskLayerVisible.dataset && this.riskLayerGroups.dataset) {
+                    this.riskLayerGroups.dataset.addTo(this.map);
+                }
+                if (this.riskLayerVisible.risk && this.riskLayerGroups.risk) {
+                    this.riskLayerGroups.risk.addTo(this.map);
+                }
+                this.applyOverlayOpacity(this.overlayOpacity);
+            } else if (this.rasterViewMode === 'heatmap' && this.heatLayer) {
+                this.heatLayer.addTo(this.map);
+                this.applyOverlayOpacity(this.overlayOpacity);
+            }
+            // 'raster' — nothing genuine to add; the Risk Map tab's own
+            // Raster Products panel carries the real, honest disclosure.
+
+            if (this.riskLayerVisible.aoi && this.riskLayerGroups.aoi && !this.map.hasLayer(this.riskLayerGroups.aoi)) {
+                this.riskLayerGroups.aoi.addTo(this.map);
+            }
+        },
+
+        // Wave 12 — opacity applies to whichever real overlay is currently
+        // active: the vector Risk Layer's fill/stroke, or the heatmap
+        // canvas's own alpha (Leaflet.heat has no first-class opacity
+        // option beyond minOpacity, so its canvas element's own CSS
+        // opacity is the documented workaround for a whole-layer fade).
+        applyOverlayOpacity(value) {
+            this.overlayOpacity = value;
+            if (this.rasterViewMode === 'vector' && this.riskLayerGroups.risk) {
+                this.riskLayerGroups.risk.setStyle({ opacity: value, fillOpacity: value * 0.45 });
+            }
+            if (this.rasterViewMode === 'heatmap' && this.heatLayer?._canvas) {
+                this.heatLayer._canvas.style.opacity = value;
+            }
+        },
+
+        // Wave 12 — Layer ordering (spec §2): brings whichever overlay is
+        // active in front of / behind the AOI boundary. The vector Risk
+        // Layer is a real Leaflet Path layer, so its native
+        // bringToFront()/bringToBack() z-order API applies directly.
+        // Leaflet.heat's canvas isn't a Path layer (no SVG/Canvas-renderer
+        // z-index participation) — its own DOM append order in the
+        // overlay pane is what determines stacking, so ordering it means
+        // moving its actual canvas element, the equivalent real operation
+        // for that kind of layer.
+        bringActiveLayerToFront() {
+            if (this.rasterViewMode === 'vector') {
+                this.riskLayerGroups.risk?.bringToFront?.();
+            } else if (this.rasterViewMode === 'heatmap' && this.heatLayer?._canvas) {
+                this.heatLayer._canvas.parentNode?.appendChild(this.heatLayer._canvas);
+            }
+        },
+
+        sendActiveLayerToBack() {
+            if (this.rasterViewMode === 'vector') {
+                this.riskLayerGroups.risk?.bringToBack?.();
+            } else if (this.rasterViewMode === 'heatmap' && this.heatLayer?._canvas?.parentNode) {
+                this.heatLayer._canvas.parentNode.insertBefore(this.heatLayer._canvas, this.heatLayer._canvas.parentNode.firstChild);
             }
         },
 

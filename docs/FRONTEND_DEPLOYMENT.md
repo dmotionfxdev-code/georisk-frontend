@@ -75,7 +75,7 @@ Start from `.env.example` (included in this package) and set real values for at 
 | `APP_KEY` | Generate fresh on the server via `php artisan key:generate` — never reuse a key from another environment |
 | `GEORISK_API_BASE_URL` | The real `georisk-platform` FastAPI backend's base URL, e.g. `https://api.yourdomain.com/api/v1` |
 | `GEORISK_API_TIMEOUT` / `GEORISK_API_CONNECT_TIMEOUT` | HTTP timeouts to the backend (defaults: 10s / 3s) |
-| `GEORISK_API_RETRY_TIMES` | GET-request retry count on connection failure (default: 1) |
+| `GEORISK_API_RETRY_TIMES` / `GEORISK_API_RETRY_SLEEP_MS` | GET-request retry count and delay on connection failure (defaults: 1 retry, 200ms) |
 | `GEORISK_JWT_SECRET` / `GEORISK_JWT_ALGO` | **Must exactly match** the FastAPI backend's own JWT signing secret/algorithm — this app verifies backend-issued JWTs locally against this shared secret |
 | `SESSION_DRIVER`, `SESSION_ENCRYPT` | Keep `file` + `true` unless you have a specific reason to change them (session holds the encrypted GeoRisk access/refresh tokens — never localStorage) |
 | `LOG_LEVEL` | `error` or `warning` in production (avoid `debug`) |
@@ -120,4 +120,5 @@ php artisan optimize:clear
 1. `https://your-domain/login` loads and shows the login form.
 2. Log in with a real GeoRisk account — confirms `GEORISK_API_BASE_URL`/`GEORISK_JWT_SECRET` are correctly configured and the backend is reachable.
 3. Open an Assessment → confirm the AOI map tile layer and any existing polygon render (confirms `public/build` assets are being served correctly).
-4. Check `storage/logs/laravel.log` for unexpected errors after the above.
+4. `https://your-domain/register` → create a brand-new tenant end-to-end (real `POST /tenants`) → confirm it lands on a Dashboard showing genuine zero-data empty states, not an error.
+5. Check `storage/logs/laravel.log` for unexpected errors after the above.

@@ -61,6 +61,41 @@
             </div>
         @endif
 
+        {{-- Wave 10 (spec §2) — cross-context milestone timeline, additive to the stage DAG table below. --}}
+        <div class="mb-4 rounded-lg border border-line bg-surface-raised p-4">
+            <h3 class="mb-1 text-sm font-semibold text-ink">Assessment Timeline</h3>
+            <p class="mb-3 text-xs text-ink-dim">
+                Assembled from real Assessment/Dataset/Analysis/Prediction/Validation/Risk-Layer/Report data —
+                a milestone not yet reached shows honestly as "Not yet available," never a guessed date.
+            </p>
+            <ol class="space-y-0">
+                @foreach ($this->milestones() as $i => $milestone)
+                    <li class="relative flex gap-3 pb-4 last:pb-0">
+                        @if (! $loop->last)
+                            <span class="absolute left-[7px] top-4 h-full w-px {{ $milestone['available'] ? 'bg-status-green' : 'bg-line' }}"></span>
+                        @endif
+                        <span class="z-10 mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 {{ $milestone['available'] ? 'border-status-green bg-status-green' : 'border-line bg-surface' }}"></span>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-baseline gap-2">
+                                <span class="text-sm font-medium {{ $milestone['available'] ? 'text-ink' : 'text-ink-faint' }}">{{ $milestone['label'] }}</span>
+                                @if ($milestone['available'])
+                                    <span class="text-xs text-ink-dim">{{ $milestone['timestamp']->diffForHumans() }}</span>
+                                    @if ($milestone['user'])
+                                        <span class="font-mono text-[10px] text-ink-faint">by {{ $milestone['user'] }}</span>
+                                    @endif
+                                    @if ($milestone['durationFromPrevious'])
+                                        <span class="rounded bg-surface-sunken px-1.5 py-0.5 font-mono text-[10px] text-ink-dim">+{{ $milestone['durationFromPrevious'] }}</span>
+                                    @endif
+                                @else
+                                    <span class="text-xs text-ink-faint">Not yet available</span>
+                                @endif
+                            </div>
+                        </div>
+                    </li>
+                @endforeach
+            </ol>
+        </div>
+
         @if ($workflow->entries !== [])
             <div class="mt-4 overflow-hidden rounded-lg border border-line bg-surface-raised">
                 <table class="w-full text-sm">

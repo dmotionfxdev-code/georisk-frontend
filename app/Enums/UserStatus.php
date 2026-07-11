@@ -2,8 +2,16 @@
 
 namespace App\Enums;
 
-/** Copied verbatim from georisk-platform's identity.value_objects (UserStatus). */
-enum UserStatus: string
+use App\Contracts\HasStatusTone;
+
+/**
+ * Copied verbatim from georisk-platform's identity.value_objects (UserStatus).
+ * Production Readiness wave: implements HasStatusTone so the new Profile
+ * page can render it with the same shared <x-status-chip> every other
+ * lifecycle-status enum already uses — it already had matching label()/
+ * tone() methods, just never a second consumer requiring the interface.
+ */
+enum UserStatus: string implements HasStatusTone
 {
     case Invited = 'INVITED';
     case Active = 'ACTIVE';

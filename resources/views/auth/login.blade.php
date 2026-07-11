@@ -25,7 +25,10 @@
         </div>
 
         <div>
-            <label for="password" class="mb-1 block text-xs font-medium uppercase tracking-wide text-ink-dim">Password</label>
+            <div class="mb-1 flex items-center justify-between">
+                <label for="password" class="block text-xs font-medium uppercase tracking-wide text-ink-dim">Password</label>
+                <a href="{{ route('password.request') }}" class="text-xs text-brand-strong hover:underline">Forgot password?</a>
+            </div>
             <input
                 type="password"
                 id="password"
@@ -45,4 +48,8 @@
             <span wire:loading wire:target="submit">Signing in…</span>
         </button>
     </form>
+
+    <p class="mt-4 text-center text-xs text-ink-dim">
+        New organization? <a href="{{ route('register') }}" class="font-medium text-brand-strong hover:underline">Create a workspace</a>
+    </p>
 </div>

@@ -90,10 +90,17 @@ class ApiClient implements ApiClientContract
             401 => new ApiAuthenticationException('Session is no longer valid.'),
             403 => new ApiPermissionDeniedException($body['detail'] ?? 'You don\'t have permission to do that.'),
             404 => new ApiNotFoundException($body['detail'] ?? "Not found: {$path}"),
-            422 => new ApiValidationException(
-                'Validation failed.',
-                $this->fieldErrors($body),
-            ),
+            // A 422 has two real, distinct shapes from this backend: FastAPI/
+            // Pydantic's own request-schema validation (`detail` is a list of
+            // {loc, msg} objects) versus a domain-level GuardRejectedError
+            // (`detail` is a plain string — georisk-platform's own
+            // error_handling.py `_problem_response`). Passing a string
+            // through unchanged (rather than only ever handling the list
+            // shape) is what surfaces the backend's real, specific rejection
+            // instead of a generic "Validation failed." losing that message.
+            422 => is_string($body['detail'] ?? null)
+                ? new ApiValidationException($body['detail'], [])
+                : new ApiValidationException('Validation failed.', $this->fieldErrors($body)),
             default => new ApiUnavailableException(
                 $body['detail'] ?? 'GeoRisk is unavailable right now — try again in a moment.',
             ),

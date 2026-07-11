@@ -50,12 +50,23 @@ class MapCanvas extends Component
      */
     public ?array $riskGeojson = null;
 
+    /**
+     * Wave 12 — the real Risk Layer's own declared CRS (RiskLayerDto::$crs).
+     * Leaflet renders GeoJSON coordinates as WGS84 (EPSG:4326) lng/lat
+     * directly, with no reprojection step anywhere in this app — a Risk
+     * Layer declared in any other CRS would silently render in the wrong
+     * place rather than fail loudly, so the JS side uses this to show an
+     * honest "Unsupported CRS" notice instead of attempting to render.
+     */
+    public ?string $riskCrs = null;
+
     public function mount(
         ?array $initialGeojson = null,
         string $mode = 'draw',
         ?array $points = null,
         ?array $compareGeojson = null,
         ?array $riskGeojson = null,
+        ?string $riskCrs = null,
     ): void {
         $this->uuid = (string) \Illuminate\Support\Str::uuid();
         $this->initialGeojson = $initialGeojson;
@@ -63,6 +74,7 @@ class MapCanvas extends Component
         $this->points = $points;
         $this->compareGeojson = $compareGeojson;
         $this->riskGeojson = $riskGeojson;
+        $this->riskCrs = $riskCrs;
     }
 
     /**

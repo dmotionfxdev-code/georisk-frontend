@@ -36,3 +36,17 @@ it('gives every instance its own uuid so multiple maps on one page never collide
 
     expect($a->get('uuid'))->not->toBe($b->get('uuid'));
 });
+
+it('mounts in risk mode carrying the real risk GeoJSON and its declared CRS (Wave 12)', function () {
+    $riskGeojson = ['type' => 'FeatureCollection', 'features' => []];
+
+    Livewire::test(MapCanvas::class, ['mode' => 'risk', 'riskGeojson' => $riskGeojson, 'riskCrs' => 'EPSG:4326'])
+        ->assertSet('mode', 'risk')
+        ->assertSet('riskGeojson', $riskGeojson)
+        ->assertSet('riskCrs', 'EPSG:4326');
+});
+
+it('defaults riskCrs to null when not passed, matching every pre-Wave-12 caller', function () {
+    Livewire::test(MapCanvas::class, ['mode' => 'risk'])
+        ->assertSet('riskCrs', null);
+});

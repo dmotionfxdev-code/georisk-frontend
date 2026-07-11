@@ -105,6 +105,13 @@ class DataAcquisitionRepository
      * the fetch/validate/catalog pipeline (Wave 5 spec §4's Wizard only
      * schedules; "Launch acquisition" in the Jobs Queue is what executes).
      *
+     * Wave 11 additive params — `comparisonTemporalStart`/`comparisonTemporalEnd`
+     * were already real fields on the backend's `ScheduleAcquisitionJobRequest`
+     * (Sprint 14, for dNBR's pre/post-fire comparison window) and already
+     * round-tripped on `AcquisitionJobDto`'s *read* side, but Wave 5 never
+     * exposed them on this *write* side since its own wizard never asked
+     * for a comparison window. Remote Sensing's Acquire & Preview flow does.
+     *
      * @param  list<PreprocessingStep>  $requestedPreprocessing
      * @param  list<SpectralIndex>  $requestedIndices
      */
@@ -119,6 +126,8 @@ class DataAcquisitionRepository
         ?string $aoiId = null,
         ?string $temporalStart = null,
         ?string $temporalEnd = null,
+        ?string $comparisonTemporalStart = null,
+        ?string $comparisonTemporalEnd = null,
         array $requestedPreprocessing = [],
         array $requestedIndices = [],
     ): AcquisitionJobDto {
@@ -133,6 +142,8 @@ class DataAcquisitionRepository
             'aoi_id' => $aoiId,
             'temporal_start' => $temporalStart,
             'temporal_end' => $temporalEnd,
+            'comparison_temporal_start' => $comparisonTemporalStart,
+            'comparison_temporal_end' => $comparisonTemporalEnd,
             'requested_preprocessing' => array_map(fn (PreprocessingStep $s) => $s->value, $requestedPreprocessing),
             'requested_indices' => array_map(fn (SpectralIndex $i) => $i->value, $requestedIndices),
         ]));

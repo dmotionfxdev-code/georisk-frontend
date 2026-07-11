@@ -138,3 +138,37 @@ it('exposes a Download GeoJSON link using the existing backend endpoint', functi
         ->call('load')
         ->assertSee('Download GeoJSON');
 });
+
+it('renders the Raster Products panel honestly from the real backend raster_metadata stub, never fabricating availability', function () {
+    Http::fake([
+        '*/assessments/assessment-1/risk-layer' => Http::response(fakeRiskLayerForMapTab([
+            'raster_metadata' => [
+                'available' => false,
+                'reason' => 'This platform\'s GIS dependencies (pyogrio, shapely) are vector-only (OGR/GEOS) — no rasterio/GDAL-raster binding exists.',
+                'suggested_bounding_box' => [1.0, 2.0, 3.0, 4.0],
+                'suggested_crs' => 'EPSG:4326',
+            ],
+        ]), 200),
+        '*/assessments/assessment-1/risk-layer.geojson' => Http::response(fakeRiskLayerGeojsonForMapTab(), 200),
+    ]);
+
+    Livewire::test(RiskMapTab::class, ['assessmentId' => 'assessment-1'])
+        ->call('load')
+        ->assertSee('Raster Products')
+        ->assertSee('Raster generation is not available')
+        ->assertSee('no rasterio/GDAL-raster binding exists')
+        ->assertSee('1.000000')
+        ->assertSee('Download raster metadata (JSON)')
+        ->assertSee('There is no raster-generation job in this backend at all');
+});
+
+it('passes the real Risk Layer CRS through to MapCanvas so an unsupported CRS is never silently mis-rendered', function () {
+    Http::fake([
+        '*/assessments/assessment-1/risk-layer' => Http::response(fakeRiskLayerForMapTab(['crs' => 'EPSG:32737']), 200),
+        '*/assessments/assessment-1/risk-layer.geojson' => Http::response(fakeRiskLayerGeojsonForMapTab(), 200),
+    ]);
+
+    Livewire::test(RiskMapTab::class, ['assessmentId' => 'assessment-1'])
+        ->call('load')
+        ->assertSeeHtml('EPSG:32737');
+});

@@ -183,6 +183,9 @@
                 :assessment-id="$assessmentId"
                 :hazard-type="$assessment->hazardType"
                 :assessment-status="$assessment->status"
+                :assessment-created-at="$assessment->createdAt"
+                :assessment-created-by="$assessment->createdBy"
+                :aoi-id="$aoi?->id"
                 :key="'workflow-'.$assessmentId"
             />
         </div>
@@ -223,9 +226,12 @@
             />
         </div>
 
-        {{-- Reports (placeholder) --}}
+        {{-- Reports (real, Wave 9) --}}
         <div x-show="tab === 'reports'">
-            <x-empty-state icon="▣" title="Reports" message="Coming in a later wave — draft generation and finalized report archive." />
+            <livewire:assessments.reports-tab
+                :assessment-id="$assessmentId"
+                :key="'reports-tab-'.$assessmentId"
+            />
         </div>
 
         {{-- Audit Trail (placeholder — no API exposes the outbox event log yet) --}}

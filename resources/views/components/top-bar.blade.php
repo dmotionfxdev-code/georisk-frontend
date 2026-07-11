@@ -18,7 +18,7 @@
                 {{ $user->role->label() }}
             </span>
 
-            <span class="hidden text-sm text-ink-dim sm:inline">{{ $user->email }}</span>
+            <a href="{{ route('profile') }}" class="hidden text-sm text-ink-dim hover:text-ink hover:underline sm:inline">{{ $user->email }}</a>
 
             <button
                 type="button"

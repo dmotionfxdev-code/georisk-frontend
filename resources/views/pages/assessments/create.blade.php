@@ -63,7 +63,7 @@
                     >
                         {{ $hazard->label() }}
                         @unless ($hazard->isAvailable())
-                            <span class="mt-1 block text-xs font-normal text-ink-faint">— coming soon</span>
+                            <span class="mt-1 block text-xs font-normal text-ink-faint">— not yet supported by this platform</span>
                         @endunless
                     </button>
                 @endforeach

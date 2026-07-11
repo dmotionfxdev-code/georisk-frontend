@@ -89,6 +89,26 @@ it('maps a 422 to ApiValidationException carrying field errors', function () {
     }
 });
 
+it('surfaces a real domain-level 422 string detail verbatim, not a generic message (Production Readiness fix)', function () {
+    // This backend's own error_handling.py maps a GuardRejectedError (a
+    // domain rejection, distinct from Pydantic's own list-shaped request
+    // validation) to a 422 whose `detail` is a plain STRING — e.g. a real
+    // "AreaOfInterest ... not found"-style guard failure. Confirmed via a
+    // direct PHP reproduction that the old code's `foreach` over that
+    // string emitted a PHP warning and silently discarded the message.
+    Http::fake(['*/assessments' => Http::response([
+        'detail' => 'A specific real backend guard rejected this request.',
+    ], 422)]);
+
+    try {
+        app(AssessmentRepository::class)->create('X', HazardType::Flood);
+        expect(false)->toBeTrue('expected an exception');
+    } catch (ApiValidationException $e) {
+        expect($e->getMessage())->toBe('A specific real backend guard rejected this request.');
+        expect($e->errors)->toBe([]);
+    }
+});
+
 it('maps a connection timeout to ApiUnavailableException after one retry, for a GET', function () {
     // Http::fake's own request log doesn't count attempts that threw
     // (confirmed empirically — Http::recorded() stays empty on a

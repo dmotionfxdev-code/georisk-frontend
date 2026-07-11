@@ -11,26 +11,16 @@
 
     <nav class="flex-1 space-y-1 overflow-y-auto px-2 py-4">
         @foreach ($items as $item)
-            @if ($item['available'])
-                <a
-                    href="{{ route($item['route']) }}"
-                    class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors
-                        {{ $active === $item['key']
-                            ? 'bg-brand-soft text-brand-strong'
-                            : 'text-ink-dim hover:bg-surface-sunken hover:text-ink' }}"
-                >
-                    <span class="w-4 text-center">{{ $item['icon'] }}</span>
-                    <span x-show="!sidebarCollapsed">{{ $item['label'] }}</span>
-                </a>
-            @else
-                <span
-                    title="Coming in a later wave"
-                    class="flex items-center gap-3 rounded-md border border-dashed border-line px-3 py-2 text-sm text-ink-faint opacity-60"
-                >
-                    <span class="w-4 text-center">{{ $item['icon'] }}</span>
-                    <span x-show="!sidebarCollapsed">{{ $item['label'] }}</span>
-                </span>
-            @endif
+            <a
+                href="{{ route($item['route']) }}"
+                class="flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors
+                    {{ $active === $item['key']
+                        ? 'bg-brand-soft text-brand-strong'
+                        : 'text-ink-dim hover:bg-surface-sunken hover:text-ink' }}"
+            >
+                <span class="w-4 text-center">{{ $item['icon'] }}</span>
+                <span x-show="!sidebarCollapsed">{{ $item['label'] }}</span>
+            </a>
         @endforeach
 
         @if ($isAdmin)
